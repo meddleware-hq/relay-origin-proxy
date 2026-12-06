@@ -4,7 +4,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-06
+
 - The image advertises the port the server really listens on (`EXPOSE 8080`; the stale `PORT=8181` is gone) and `.env.example` names the relay's real port (57391). Comments and file headers on the handler, the provider and the tests.
+- The Go build image is the current `golang:1.26.11-bookworm` digest.
 
 ## [0.0.3] - 2026-12-03
 
