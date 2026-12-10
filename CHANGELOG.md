@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-10
+
+- `identity-contract` v0.0.7: the verifier now refuses a key that states another algorithm, a published key that carries a private member, an RSA modulus outside 2048 to 8192 bits, and reports a wrong key type as `key`. No other behaviour change.
+
 ## [0.0.4] - 2026-12-06
 
 - The image advertises the port the server really listens on (`EXPOSE 8080`; the stale `PORT=8181` is gone) and `.env.example` names the relay's real port (57391). Comments and file headers on the handler, the provider and the tests.
