@@ -34,6 +34,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     ignore:
+      # The Go toolchain is pinned by go.mod's toolchain line and moved deliberately, with the builder image, never by a bot's minor or major (D52).
       - dependency-name: "golang"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
