@@ -68,3 +68,18 @@ func TestInsecureSwitch(t *testing.T) {
 		t.Fatalf("%v %q", err, c.InternalBase)
 	}
 }
+
+// An empty or blank client list is refused at start-up: it would allow every client the provider issued the scope to (audit F5).
+func TestAnEmptyClientListIsRefused(t *testing.T) {
+	env := map[string]string{"OIDC_ISSUER": "https://idp.example/realms/x", "AUDIENCE": "https://relay.example", "REQUIRED_SCOPE": "relay:upload", "UPSTREAM_URL": "http://relay:8080"}
+	for _, list := range []string{"", " ", ",,", " , "} {
+		env["ALLOWED_CLIENT_IDS"] = list
+		if _, err := Load(func(k string) string { return env[k] }); err == nil {
+			t.Errorf("%q was accepted", list)
+		}
+	}
+	env["ALLOWED_CLIENT_IDS"] = "relay-worker"
+	if _, err := Load(func(k string) string { return env[k] }); err != nil {
+		t.Fatalf("a named client was refused: %v", err)
+	}
+}

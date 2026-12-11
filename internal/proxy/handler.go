@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"strings"
 	"time"
 
@@ -47,6 +48,11 @@ func New(cfg config.Config, keys *verifier.KeySet, provider *Provider, transport
 			}
 			r.SetXForwarded()
 		},
+		// The relay's answer is filtered: only the headers a client needs to read the body cross the verifier (no cookie, no CORS policy, no server banner).
+		ModifyResponse: func(resp *http.Response) error {
+			keepResponseHeaders(resp.Header)
+			return nil
+		},
 		// Flush as data arrives: an upload or a download is never held back.
 		FlushInterval: -1,
 		Transport:     transport,
@@ -65,6 +71,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/healthz" {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write([]byte("ok\n"))
+		return
+	}
+	// A target the proof cannot be bound to exactly is refused before any credential is read (the answer names no reason).
+	if !plainTarget(r.URL) {
+		h.log.Info("refused", "status", http.StatusBadRequest, "code", "path", "method", r.Method)
+		verifier.WriteProblem(w, http.StatusBadRequest, verifier.SchemeDPoP)
 		return
 	}
 	if status, code := h.check(r); status != 0 {
@@ -106,7 +118,8 @@ func (h *Handler) check(r *http.Request) (int, string) {
 	}
 	// The proof: bound to the key the token names, to this method and address, to this token, fresh, and used once.
 	if _, err := verifier.VerifyDPoP(proofs[0], verifier.DPoPRequest{
-		Method: r.Method, URL: h.cfg.PublicURL + r.URL.Path, AccessToken: token, ConfirmationJKT: claims.ConfirmationJKT, Now: h.now(),
+		// The raw (escaped) path the client sent, so a proof made for `/x` cannot be used for `/x%3Fa`, which decodes to a different path (RFC 9449 section 4.2: the proof names the request target).
+		Method: r.Method, URL: h.cfg.PublicURL + r.URL.EscapedPath(), AccessToken: token, ConfirmationJKT: claims.ConfirmationJKT, Now: h.now(),
 	}, h.replay); err != nil {
 		return verifier.StatusFor(err), string(verifier.CodeOf(err))
 	}
@@ -114,10 +127,41 @@ func (h *Handler) check(r *http.Request) (int, string) {
 	if !claims.HasScope(h.cfg.Scope) {
 		return http.StatusForbidden, "scope"
 	}
-	if len(h.cfg.Clients) > 0 && !contains(h.cfg.Clients, claims.ClientID) {
+	// The list is never empty (the configuration refuses that), so every call names a client that may call.
+	if !contains(h.cfg.Clients, claims.ClientID) {
 		return http.StatusForbidden, "client"
 	}
 	return 0, ""
+}
+
+// plainTarget reports whether the request target is one a proof can name exactly: no dot segment (however it is spelled, `.`, `..`, `%2e%2e`) and no encoded
+// query or fragment separator inside the path (`%3F`, `%23`), which would make the decoded path differ from the one that was signed.
+func plainTarget(u *url.URL) bool {
+	raw := strings.ToLower(u.EscapedPath())
+	if strings.Contains(raw, "%3f") || strings.Contains(raw, "%23") {
+		return false
+	}
+	for _, seg := range strings.Split(u.Path, "/") {
+		if seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
+
+// responseHeaders are the headers of the relay's answer that cross the verifier (canonical form), the ones a client needs to read the body.
+var responseHeaders = map[string]bool{
+	"Content-Type": true, "Content-Length": true, "Content-Encoding": true, "Content-Range": true, "Accept-Ranges": true,
+	"Cache-Control": true, "Etag": true, "Last-Modified": true, "Retry-After": true, "Vary": true,
+}
+
+// keepResponseHeaders deletes every header that is not in the allow-list (a Set-Cookie, a CORS policy or a Server banner from the relay is not ours to forward).
+func keepResponseHeaders(h http.Header) {
+	for name := range h {
+		if !responseHeaders[http.CanonicalHeaderKey(name)] {
+			h.Del(name)
+		}
+	}
 }
 
 // contains reports whether list holds s.

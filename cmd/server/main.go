@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -56,19 +57,40 @@ func main() {
 	// Stop cleanly on SIGTERM (a Pod being replaced) and give requests in flight time to finish.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
-	// A second goroutine waits for the signal and then lets requests in flight finish (an upload may be running).
-	go func() {
-		<-ctx.Done()
-		shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(shutdown)
-	}()
+	ln, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		log.Error("cannot listen", "error", err.Error())
+		os.Exit(1)
+	}
 	// Say which version is running, which is what an operator needs first when something misbehaves.
 	log.Info("listening", "addr", cfg.Listen, "version", version)
-	// ErrServerClosed is the normal result of Shutdown, not a failure.
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := serve(ctx, srv, ln, 30*time.Second); err != nil {
 		log.Error("server stopped", "error", err.Error())
 		os.Exit(1)
+	}
+}
+
+// serve runs srv on ln until ctx ends, then stops accepting and waits up to grace for requests in flight (an upload may be running) before it returns.
+// main returns only after this does: a process that exited while Shutdown was still draining would cut those requests off.
+func serve(ctx context.Context, srv *http.Server, ln net.Listener, grace time.Duration) error {
+	// The server runs in its own goroutine so this one can wait for the signal.
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	select {
+	case err := <-errc:
+		// The server stopped by itself (a failure): report it.
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-ctx.Done():
+		// Stop accepting and wait for the requests in flight, for at most `grace`.
+		drain, cancel := context.WithTimeout(context.Background(), grace)
+		defer cancel()
+		err := srv.Shutdown(drain)
+		// Serve returns ErrServerClosed as soon as Shutdown begins; wait for it so no goroutine is left behind.
+		<-errc
+		return err
 	}
 }
 

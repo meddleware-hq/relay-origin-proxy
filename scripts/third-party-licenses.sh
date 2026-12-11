@@ -2,7 +2,7 @@
 # Writes the licence texts of everything redistributed in the relay-origin-proxy image besides the service
 # itself: the Go standard library compiled into the binary (BSD-3-Clause), the Mozilla CA certificate bundle
 # copied into the image (MPL-2.0, through the Debian ca-certificates copyright file), and any third-party Go
-# module the build graph of ./cmd/server pulls in (none today; the module is standard-library only). The
+# module the build graph of ./cmd/server pulls in (today one: the identity contract's verifier, which the script names from go.sum). The
 # Dockerfile runs this in the builder stage and ships the result in the image
 # (/usr/share/doc/relay-origin-proxy/); go-ci.yml runs it through scripts/check-image-notices.sh, so a
 # notice that cannot be produced fails the build instead of shipping without it.

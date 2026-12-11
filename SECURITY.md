@@ -21,7 +21,7 @@ Report privately through GitHub's security advisories for this repository.
 
 These invariants are load-bearing. A report demonstrating that any is violated is in scope and treated as high severity:
 
-1. **No request reaches the relay without a valid DPoP-bound access token and a fresh proof for exactly that request.** The token is an RFC 9068 `at+jwt` (algorithm pinned to ES256 and EdDSA, never taken from the token, never `none` or an HMAC), from the configured issuer, for the configured audience, living at most five minutes, with the required scope, from an allowed client, and bound by `cnf.jkt` to the key that signed the proof. The proof (RFC 9449) names the request's method and address, the token's hash, a time within a minute, and an identifier used once.
+1. **No request reaches the relay without a valid DPoP-bound access token and a fresh proof for exactly that request.** The token is an RFC 9068 `at+jwt` (algorithm limited to the identity contract's list: ES256, EdDSA, or RS256 of at least 2048 bits, each key tied to its own family and never taken from the token's header; never `none` or an HMAC), from the configured issuer, for the configured audience, living at most five minutes, with the required scope, from an allowed client, and bound by `cnf.jkt` to the key that signed the proof. The proof (RFC 9449) names the request's method and address, the token's hash, a time within a minute, and an identifier used once.
 2. **A bearer token is never enough.** The scheme must be `DPoP`; exactly one `Authorization` and one `DPoP` header are accepted; anything else is `401`.
 3. **The answer never says which check failed.** Every refusal is the contract's uniform RFC 9457 body (`401` with a `WWW-Authenticate: DPoP` challenge for a bad credential, `403` for a good one that is not allowed here, `503` when the provider's keys cannot be had, `502` when the relay cannot be reached). The reason is logged as a short code, never the token, the proof or a claim.
 4. **No credential reaches the relay.** `Authorization`, `DPoP`, `Cookie` and the Cloudflare Access headers are removed before forwarding.
@@ -32,3 +32,15 @@ These invariants are load-bearing. A report demonstrating that any is violated i
 ## Transport
 
 The verifier talks to the provider (discovery and keys) over the in-cluster address when `OIDC_INTERNAL_BASE` is set, and to the relay over the address in `UPSTREAM_URL`. Plain `http` for the issuer is refused unless `ALLOW_INSECURE=1`, which is for local tests only.
+
+## Supported versions
+
+Only the latest published image tag receives security fixes.
+
+## Reporting a vulnerability
+
+Please **do not** open a public GitHub issue for security vulnerabilities. Report privately through GitHub's security advisories for this repository, or by emailing **<security@meddleware.co.uk>**, with a description, the impact, reproduction steps (or a proof of concept) and the image tag or commit tested. You will receive an acknowledgement within **3 business days** and a resolution plan within **14 days** for confirmed issues.
+
+## Disclosure
+
+Once a fix is released, a security advisory is published on the GitHub repository. Reporters may be credited by name unless they prefer to stay anonymous.

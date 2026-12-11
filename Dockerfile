@@ -12,9 +12,9 @@ ARG TARGETARCH
 
 WORKDIR /src
 
-# Stdlib-only module: there is no go.sum and `go mod download` is a no-op, but
-# copying go.mod first keeps the dependency layer cacheable if deps are ever added.
-COPY go.mod ./
+# One dependency (the identity contract's verifier, pinned by go.sum): copying go.mod and go.sum first and downloading modules keeps that layer
+# cacheable until the dependencies change.
+COPY go.mod go.sum ./
 RUN go mod download
 
 # The binary is built with the toolchain go.mod names, which is the one CI's govulncheck checks: a builder

@@ -4,6 +4,14 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.0.6] - 2026-12-11
+
+### Fixed
+- The first audit's findings (FU-0270): on `SIGTERM` the server drains requests in flight before the process exits (F1); a request target with a dot segment or an encoded `?` or `#` in its path is refused with `400` and the proof is bound to the escaped path (F2); only an allow-list of the relay's response headers reaches the caller, so a cookie, a CORS policy or a server banner from the relay is not forwarded (F3); an empty `ALLOWED_CLIENT_IDS` is refused at start-up instead of allowing every client (F5).
+
+### Changed
+- `SECURITY.md` (algorithms, supported versions, disclosure), the Dockerfile and licence-script comments, `.env.example` and the README (all ten variables, run and upgrade notes) are corrected; Dependabot watches the Go module (F7, F8). New tests cover shutdown, paths, response headers, a redirect, a blank client list and that no credential is logged (F9).
+
 ## [0.0.5] - 2026-12-11
 
 - Go 1.26.12 (toolchain and builder image): fixes GO-2026-7037 and GO-2026-7049 in `net/http`, which govulncheck reported against 1.26.11.

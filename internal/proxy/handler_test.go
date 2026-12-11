@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -102,6 +103,8 @@ type env struct {
 	now time.Time
 	// issuer is the fake provider's issuer URL.
 	issuer string
+	// logs is everything the verifier logged.
+	logs *syncBuf
 }
 
 // recorder is the stand-in relay.
@@ -112,6 +115,32 @@ type recorder struct {
 	last http.Header
 	// body is the last body.
 	body string
+	// extra is added to every answer (a header a real relay could send that must not cross the verifier).
+	extra http.Header
+	// status, when set, is the status the stand-in answers with (a redirect, for example).
+	status int
+}
+
+// syncBuf is a log sink the verifier writes to from request goroutines and the test reads afterwards.
+type syncBuf struct {
+	// mu guards b.
+	mu sync.Mutex
+	// b holds everything logged.
+	b strings.Builder
+}
+
+// Write appends to the buffer.
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+// String is everything logged so far.
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }
 
 // newEnv starts the fake provider, the stand-in relay and the verifier.
@@ -152,6 +181,12 @@ func newEnv(t *testing.T, mutate func(*config.Config)) *env {
 		b, _ := io.ReadAll(r.Body)
 		e.upstream.calls.Add(1)
 		e.upstream.last, e.upstream.body = r.Header.Clone(), string(b)
+		for k, v := range e.upstream.extra {
+			w.Header()[k] = v
+		}
+		if e.upstream.status != 0 {
+			w.WriteHeader(e.upstream.status)
+		}
 		_, _ = w.Write([]byte("relay says hello"))
 	}))
 	t.Cleanup(relay.Close)
@@ -168,7 +203,8 @@ func newEnv(t *testing.T, mutate func(*config.Config)) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(cfg, keys, prov, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e.logs = &syncBuf{}
+	h := New(cfg, keys, prov, nil, slog.New(slog.NewTextHandler(e.logs, nil)))
 	h.now = func() time.Time { return e.now }
 	e.ts = httptest.NewServer(h)
 	t.Cleanup(e.ts.Close)
@@ -466,5 +502,99 @@ func TestRS256ConfusionIsRefused(t *testing.T) {
 	}
 	if e.upstream.calls.Load() != 0 {
 		t.Errorf("a confused token reached the relay")
+	}
+}
+
+// A target the proof cannot name exactly is refused before any credential is read and never reaches the relay: dot segments in any spelling, and an encoded
+// query or fragment separator inside the path (audit F2).
+func TestAnAmbiguousTargetIsRefused(t *testing.T) {
+	e := newEnv(t, nil)
+	for _, path := range []string{"/v1/../v1/blobs", "/v1/./blobs", "/v1/%2e%2e/blobs", "/v1/%2E/blobs", "/v1/blobs%3Fx=1", "/v1/blobs%3fx=1", "/v1/blobs%23frag"} {
+		resp, _ := e.call(t, "PUT", path, e.good(t, "PUT", path), "x")
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", path, resp.StatusCode)
+		}
+	}
+	if n := e.upstream.calls.Load(); n != 0 {
+		t.Fatalf("the relay was called %d times", n)
+	}
+}
+
+// The proof names the request target as it was sent: the escaped spelling passes, and a proof made for a different path is refused (audit F2; the identity
+// contract's verifier treats percent-encoding equivalents as the same address, so the structural cases are the ones refused above).
+func TestTheProofIsBoundToTheRequestPath(t *testing.T) {
+	e := newEnv(t, nil)
+	tok := e.token(t, nil)
+	other := map[string]string{"Authorization": "DPoP " + tok, "DPoP": e.proof(t, e.worker, "PUT", audience+"/v1/other", tok, "")}
+	if resp, _ := e.call(t, "PUT", "/v1/a%20b", other, "x"); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("a proof for another path: %d, want 401", resp.StatusCode)
+	}
+	tok2 := e.token(t, func(c map[string]any) { c["jti"] = "tok-2" })
+	right := map[string]string{"Authorization": "DPoP " + tok2, "DPoP": e.proof(t, e.worker, "PUT", audience+"/v1/a%20b", tok2, "")}
+	if resp, _ := e.call(t, "PUT", "/v1/a%20b", right, "x"); resp.StatusCode != http.StatusOK {
+		t.Fatalf("a proof for the exact path: %d, want 200", resp.StatusCode)
+	}
+}
+
+// Only the relay's headers a client needs cross the verifier: a cookie, a CORS policy or a server banner from the relay does not (audit F3).
+func TestOnlyAllowedResponseHeadersCrossTheVerifier(t *testing.T) {
+	e := newEnv(t, nil)
+	e.upstream.extra = http.Header{
+		"Set-Cookie": {"s=1"}, "Access-Control-Allow-Origin": {"*"}, "Server": {"relay/1"}, "X-Powered-By": {"x"},
+		"Content-Type": {"application/octet-stream"}, "Cache-Control": {"no-store"}, "Etag": {`"abc"`},
+	}
+	resp, _ := e.call(t, "PUT", "/v1/blobs", e.good(t, "PUT", "/v1/blobs"), "x")
+	if resp.StatusCode != 200 {
+		t.Fatalf("%d", resp.StatusCode)
+	}
+	for _, name := range []string{"Set-Cookie", "Access-Control-Allow-Origin", "Server", "X-Powered-By"} {
+		if v := resp.Header.Get(name); v != "" {
+			t.Errorf("%s crossed the verifier: %q", name, v)
+		}
+	}
+	for name, want := range map[string]string{"Content-Type": "application/octet-stream", "Cache-Control": "no-store", "Etag": `"abc"`} {
+		if got := resp.Header.Get(name); got != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+}
+
+// Neither the token nor the proof reaches a log line, for an allowed request and for a refused one (audit F9, PRIV).
+func TestNoCredentialIsLogged(t *testing.T) {
+	e := newEnv(t, nil)
+	good := e.good(t, "PUT", "/v1/blobs")
+	e.call(t, "PUT", "/v1/blobs", good, "x")
+	// A refusal: a token without the scope.
+	tok := e.token(t, func(c map[string]any) { c["scope"] = "other"; c["jti"] = "tok-3" })
+	bad := map[string]string{"Authorization": "DPoP " + tok, "DPoP": e.proof(t, e.worker, "PUT", audience+"/v1/blobs", tok, "")}
+	e.call(t, "PUT", "/v1/blobs", bad, "x")
+	logged := e.logs.String()
+	if logged == "" {
+		t.Fatal("nothing was logged: the test proves nothing")
+	}
+	for name, secret := range map[string]string{"token": strings.TrimPrefix(good["Authorization"], "DPoP "), "proof": good["DPoP"], "refused token": tok, "refused proof": bad["DPoP"]} {
+		if strings.Contains(logged, secret) {
+			t.Errorf("the %s was logged", name)
+		}
+	}
+}
+
+// A redirect from the relay is not followed and its Location does not cross the verifier (audit F9): the caller sees the status and no address.
+func TestARedirectFromTheRelayIsNotForwardedWithItsLocation(t *testing.T) {
+	e := newEnv(t, nil)
+	e.upstream.status = http.StatusFound
+	e.upstream.extra = http.Header{"Location": {"https://evil.example/"}}
+	req, _ := http.NewRequest("GET", e.ts.URL+"/v1/blobs", nil)
+	for k, v := range e.good(t, "GET", "/v1/blobs") {
+		req.Header.Set(k, v)
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "" {
+		t.Fatalf("status %d, Location %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 }

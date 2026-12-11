@@ -18,7 +18,7 @@
 **Reviewer:** Internal review
 **Severity ceiling:** High — once stage 10 removes the Access service token this is the only lock on the relay origin; a bypass would let anyone use the relay and skip the paywall the Worker enforces.
   Realised ceiling at this pass: **Low**; no way past the token and proof checks was found.
-**Status:** first full-pass baseline (2026-12-10); eight findings OPEN, each with a follow-up (FU-0270, FU-0271) (F1, F2, F3, F5, F6, F7, F8, F9), one MITIGATED, three DEFERRED to open follow-ups, two ADJUDICATED, four Positive
+**Status:** first full-pass baseline (2026-12-10); F1, F2, F3, F5, F7, F8 and F9 RESOLVED 2026-12-11 in 0.0.6 (FU-0270); F6 stays OPEN (FU-0271), one MITIGATED, three DEFERRED to open follow-ups, two ADJUDICATED, four Positive
 
 **Go:** `go 1.26.6`, `toolchain go1.26.11` (`go.mod:3-5`); CI uses `go-version-file: go.mod`; the Dockerfile fails the build if the builder's Go differs from the toolchain line (`Dockerfile:22`)
 **Modules:** one third-party require, `github.com/meddleware-org/identity-contract v0.0.6` (the first-party verifier: JWS, claims, DPoP, key cache, discovery, problem details); `go.sum` has its two lines. Everything else is the standard library.
@@ -80,7 +80,7 @@ What was found is at the edges, none of it a way past the checks:
 `check-docs.mjs --report`; five probe tests in a throwaway copy under the scratchpad (path binding, response headers, request headers, stale keys, and a stand-alone copy of the shutdown structure). **Not run:** `golangci-lint` and `govulncheck`
 (not installed; CI runs both), the image build, `scripts/check-image-notices.sh`, anything against the cluster, the live provider or the Worker.
 
-**Dispositions (18 findings):** RESOLVED 0 · MITIGATED 1 (F4) · DEFERRED 3 (F10, F11, F12) · OPEN 8 (F1, F2, F3, F5, F6, F7, F8, F9) · ADJUDICATED 2 (F13, F14) · Positive 4 (F15 to F18). **Counts by severity:** Low 12 · Info 2 · Positive 4.
+**Dispositions (18 findings):** RESOLVED 7 (F1, F2, F3, F5, F7, F8, F9; 2026-12-11) · MITIGATED 1 (F4) · DEFERRED 3 (F10, F11, F12) · OPEN 1 (F6) · ADJUDICATED 2 (F13, F14) · Positive 4 (F15 to F18). **Counts by severity:** Low 12 · Info 2 · Positive 4.
 
 ## Threat model / trust boundaries
 
@@ -134,21 +134,21 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 ## Findings
 
 ### F1 — SIGTERM does not drain in-flight requests
-**Severity:** Low   **Disposition:** OPEN (FU-0270)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-11 (relay-origin-proxy 0.0.6, FU-0270)
 **Where:** `cmd/server/main.go:57-72`; `post-bootstrap/walrus-storage/base/relay-origin-proxy/deployment.yaml` (`maxUnavailable: 0` rolling update, no `terminationGracePeriodSeconds`).
 **Issue:** a goroutine calls `srv.Shutdown` with a 30 s deadline, but `srv.ListenAndServe()` returns `http.ErrServerClosed` as soon as `Shutdown` begins (documented behaviour); the code treats that as normal and `main` returns, so the process exits at once while the goroutine is still waiting. A stand-alone program with the same structure (a handler that sleeps 3 s) lost the in-flight request: `curl` exit 52, and "Shutdown returned" was never printed. No test covers it (`main_test.go` tests only the health check). Go lens GO-M8 and the template's graceful-shutdown row are not met.
 **Impact:** every rollout, node drain or image bump cuts the uploads in flight (up to 100 MiB bodies, minutes long) with an empty reply; the Worker sees a failure and the person retries. Availability only; no security property is touched.
 **Remediation:** wait for the goroutine (close a `done` channel after `Shutdown` returns and receive from it in `main`), set `terminationGracePeriodSeconds` above the 30 s deadline, and add a test that holds a request open across a signal.
 
 ### F2 — The proof is compared with the decoded path, and the path is forwarded as received
-**Severity:** Low   **Disposition:** OPEN (FU-0270)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-11 (relay-origin-proxy 0.0.6, FU-0270)
 **Where:** `internal/proxy/handler.go:109` (`URL: h.cfg.PublicURL + r.URL.Path`), `:43` (`r.SetURL`); the verifier's `sameURL` (`verifier/dpop.go:166-173`, compares `EscapedPath()` of two parsed URLs).
 **Issue:** `r.URL.Path` is the percent-decoded path. The concatenation `https://…/x?a` for a request to `/x%3Fa` parses as path `/x` and query `a`, so a proof signed for `/x` verifies for a request whose real path is `/x%3Fa`, and the request is forwarded as `/x%3Fa` (probe: HTTP 200, the relay saw `URI="/x%3Fa"`). The reverse also happens: a path with `%2F` decodes to `/a/b`, so a client that signs the encoded form is refused (fails closed). Separately there is no route or method list and no normalisation: `/a/../x` with a proof for that literal path was forwarded unchanged. PX-M1 requires the path to be normalised and `..`, empty and encoded-separator segments rejected before routing, and the upstream URL built from configuration plus the validated path.
 **Impact:** the proof binds the request less tightly than the contract's section 5 states ("`htu` match the request"): one captured proof plus its token could be applied to a sibling path that differs by an encoded `?` or `#` (the attacker needs both, and the one-use `jti` still applies). Anyone holding a valid token can reach every path and method the relay serves; the scope `relay:upload` is not per path (F14).
 **Remediation:** build `htu` from `r.URL.EscapedPath()` (and refuse a request where `Path` and `RawPath` disagree), reject `..`, empty and `%2f` segments with `400` before any verification, and state the method and path list the relay needs.
 
 ### F3 — Upstream response headers pass through unfiltered
-**Severity:** Low   **Disposition:** OPEN (FU-0270)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-11 (relay-origin-proxy 0.0.6, FU-0270)
 **Where:** `internal/proxy/handler.go:41-57` (no `ModifyResponse`).
 **Issue:** a stand-in relay that returned `Set-Cookie`, `Access-Control-Allow-Origin: *` and `Server` had all three delivered to the caller. PX-M3 requires upstream response headers to be filtered (no upstream CORS or cookies, no internal-topology headers). `X-Real-Ip` and `Cf-Connecting-Ip` from the client are also forwarded unchanged (the header policy is a denylist; the relay does not authenticate on them).
 **Impact:** the only caller is the Worker, which builds its own answer, so today no browser sees these headers; the relay is first-party and pinned. The rule is defence in depth for the day a second caller exists.
@@ -162,7 +162,7 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 **Evidence:** the compensating controls above; the B.PX-2 table records each value. Revisit with F1's fix (a `WriteTimeout` is wrong for uploads, a `ResponseHeaderTimeout` on the transport is not).
 
 ### F5 — An empty `ALLOWED_CLIENT_IDS` allows every client
-**Severity:** Low   **Disposition:** OPEN (FU-0270)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-11 (relay-origin-proxy 0.0.6, FU-0270)
 **Where:** `internal/config/config.go:29,76-82` (`Clients` empty), `handler.go:117` (`len(h.cfg.Clients) > 0 && …`); the Deployment sets `relay-worker` (`deployment.yaml:65-66`).
 **Issue:** the strict choice (a list is required) is the safe default the PX lens asks for ("empty allowlists, strictest mode"); here an unset or blank value turns the client check off, so any client the provider gives this audience and scope may call. The audience and scope are mapped per client in the realm, which is the first control; this is the second.
 **Impact:** none while the manifest sets the value; a typo in the variable name, a dropped line in an overlay (the mainnet relay overlay is not written yet, FU-0247) or an empty ConfigMap value would silently widen the check.
@@ -176,21 +176,21 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 **Remediation:** decide in the contract whether a bound applies in an outage (a hard maximum, then `503`) or the behaviour is documented as intended, then change the library or the three documents; bump this module's pin.
 
 ### F7 — Documentation drift: `SECURITY.md`, comments, tags and the configuration reference
-**Severity:** Low   **Disposition:** OPEN (FU-0270)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-11 (relay-origin-proxy 0.0.6, FU-0270)
 **Where:** `SECURITY.md:24` (says the algorithm is pinned to "ES256 and EdDSA"; `handler.go:96-98` and CHANGELOG 0.0.3 accept the contract's list including RS256) and `:28` (F6), no Supported versions or Disclosure section (the template lists five); `Dockerfile:15-16` ("Stdlib-only module: there is no go.sum") and `scripts/third-party-licenses.sh:5` ("the module is standard-library only") against `go.mod:7` and `go.sum`; `post-bootstrap/walrus-storage/base/relay-origin-proxy/deployment.yaml:45` (tag `0.0.3`) and `docs/auth/IDP_MIGRATION.md:40` (0.0.3) against `config/images.yaml` (0.0.4; the overlay digest wins, so the running image is right); `.env.example` omits `PUBLIC_URL` and `ALLOW_INSECURE`, the README names six of ten variables and `PUBLIC_URL` appears only in `config.go` and `CLAUDE.md`; the README has no run or upgrade section (the FU-0170 list names it).
 **Issue:** the statements are individually small and each can mislead a reporter, an operator or an agent; the template says `SECURITY.md` must not contradict the audit.
 **Impact:** a reporter reads an invariant that is out of date; a self-hoster cannot find `PUBLIC_URL`, which sets the proof address and so decides whether every request is refused.
 **Remediation:** correct the five items, add the two missing `SECURITY.md` sections, list all ten variables with type, default and effect in the README and `.env.example`, and add the run and upgrade notes (FU-0170 tracks the fleet-wide run and upgrade gap).
 
 ### F8 — Dependabot does not watch Go modules, and the one module is the whole verifier
-**Severity:** Low   **Disposition:** OPEN (FU-0270)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-11 (relay-origin-proxy 0.0.6, FU-0270)
 **Where:** `.github/dependabot.yml` (ecosystems `docker` and `github-actions` only); `go.mod:7`.
 **Issue:** the base template requires an update configuration for every ecosystem the repository uses, Go modules included. A fix released in `identity-contract` (for example the stated-`alg` rule the contract's section 2 asks for, which v0.0.6 does not enforce and which is in uncommitted work in the library's working tree) produces no pull request here. The Go toolchain line is moved by hand on purpose (D52).
 **Impact:** the security-relevant code of this service can lag its source without a prompt.
 **Remediation:** add `package-ecosystem: gomod`, weekly, grouped, with the `golang` toolchain ignored as for the Dockerfile.
 
 ### F9 — Tests do not cover shutdown, paths, response headers, limits or the log
-**Severity:** Low   **Disposition:** OPEN (FU-0270)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-11 (relay-origin-proxy 0.0.6, FU-0270)
 **Where:** `internal/proxy/handler_test.go`, `cmd/server/main_test.go`; coverage figures in Section C.
 **Issue:** the refusal table, replay, duplicate headers, provider outage, credential stripping and RS256 cases are strong; missing are: a signal during a request (F1), a `..`, encoded-separator or `%3F` path (F2), a relay that sends `Set-Cookie`, CORS or a redirect (F3; a `302` to a foreign origin is untested although `ReverseProxy` does not follow it), a `Connection`-named header, an oversized or stalled body and a stalled relay (F4), a log-capture test that seeds a token and a proof and asserts neither reaches a log line (PRIV), a blank `ALLOWED_CLIENT_IDS` (F5), key rotation through the provider (an unknown `kid` triggering a refresh) and a held key after an outage (F6). `cmd/server` is at 32.4 %.
 **Impact:** the properties that hold today are not pinned against regression; two of the findings above were found only by probes.
@@ -429,3 +429,7 @@ Counts (2026-12-10, fresh run): Go **12 tests** pass under `-race` (19 refusal c
 
 - [x] Section A statuses match the findings (I10, I11, I12 GAP beside OPEN F1, F3, F2; I4, I5, I8, I13 carry their finding in the status). [x] The `**Template:**` line cites the base and every triggered lens at the registry date.
 - [x] The four-part closing is in order and the open questions stay open. [x] Section D boxes match the findings they cite. [x] The executive summary matches the dispositions. [x] Counts come from commands run; the rest is marked not run.
+
+## Re-verification 2026-12-11 (0.0.6)
+
+Fixed in one patch, each with its test: F1 `serve` drains requests in flight and `main` returns only after it (`TestServeDrainsRequestsInFlight`); F2 a dot segment in any spelling or an encoded `?` or `#` in the path is refused with 400 before any credential is read, and the proof is compared with the escaped path (`TestAnAmbiguousTargetIsRefused`, `TestTheProofIsBoundToTheRequestPath`; the identity contract's verifier treats percent-encoding equivalents as one address, so a proof for the decoded spelling of an escaped path is accepted by design); F3 the relay's answer is filtered to an allow-list (`TestOnlyAllowedResponseHeadersCrossTheVerifier`, `TestARedirectFromTheRelayIsNotForwardedWithItsLocation`); F5 an empty `ALLOWED_CLIENT_IDS` is refused at start-up (`TestAnEmptyClientListIsRefused`); F7 `SECURITY.md`, the Dockerfile and licence-script comments, the deployment tag, `.env.example` and the README's configuration table and run notes are corrected; F8 Dependabot watches Go modules; F9 tests for shutdown, paths, response headers, a redirect, a blank client list and a log-capture test (no token or proof in any log line). `go test -race ./...` passes (coverage: cmd/server 43.8 %, config 94.6 %, proxy 83.2 %) and govulncheck reports nothing.

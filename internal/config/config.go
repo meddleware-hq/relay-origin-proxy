@@ -1,5 +1,5 @@
 // Package config reads the origin verifier's settings from the environment and refuses a combination that would weaken it: an http issuer or
-// public address outside development, an upstream that is not an http(s) URL with a host, or a missing audience or scope.
+// public address outside development, an upstream that is not an http(s) URL with a host, or a missing audience, scope or client list.
 package config
 
 import (
@@ -26,7 +26,7 @@ type Config struct {
 	PublicURL string
 	// Scope is the scope every request needs.
 	Scope string
-	// Clients is the list of client ids allowed to call (empty means any client the provider issued the audience and scope to).
+	// Clients is the list of client ids allowed to call; never empty (Load refuses an empty list).
 	Clients []string
 	// AllowInsecure accepts http for the issuer, internal base and public address (local tests only).
 	AllowInsecure bool
@@ -74,11 +74,14 @@ func Load(getenv func(string) string) (Config, error) {
 		return c, errors.New("UPSTREAM_URL must be an http(s) URL with a host")
 	}
 	c.Upstream = up
-	// Allowed clients: a comma-separated list, blanks ignored.
+	// Allowed clients: a comma-separated list, blanks ignored. It is required: an empty list would let any client the provider issued the scope to call.
 	for _, id := range strings.Split(getenv("ALLOWED_CLIENT_IDS"), ",") {
 		if id = strings.TrimSpace(id); id != "" {
 			c.Clients = append(c.Clients, id)
 		}
+	}
+	if len(c.Clients) == 0 {
+		return c, errors.New("ALLOWED_CLIENT_IDS is required and names at least one client")
 	}
 	// The replay cache holds two minutes of proofs; the default is far above what one Worker sends.
 	c.ReplayCapacity = 10000

@@ -12,13 +12,32 @@ Part of [Meddleware](https://meddleware.co.uk): open tools you can use, take eve
 | the token is an `at+jwt` signed by the provider (the identity contract's algorithms: ES256, EdDSA, or RS256 of at least 2048 bits, which is what the live provider uses), issuer, audience, at most 5 minutes of life, not expired | RFC 9068 | 401 |
 | the proof is signed by the key the token names (`cnf.jkt`), for this method and address, this token (`ath`), fresh (60 s), used once | RFC 9449, RFC 7638 | 401 |
 | the token carries the required scope | RFC 9068 | 403 |
-| the client may call (`ALLOWED_CLIENT_IDS`, when set) | | 403 |
+| the client may call (`ALLOWED_CLIENT_IDS`) | | 403 |
 
 A good request is forwarded to the relay with `Authorization`, `DPoP`, `Cookie` and the Cloudflare Access headers removed; the body streams in both directions. `GET /healthz` answers without a credential. The verification itself is the first-party `identity-contract/verifier` library; this repository is the wiring around it.
 
 ## Configuration
 
-See `.env.example`. `OIDC_ISSUER`, `AUDIENCE`, `REQUIRED_SCOPE` and `UPSTREAM_URL` are required; plain `http` for the issuer needs `ALLOW_INSECURE=1` (tests only).
+Environment variables only (see `.env.example`); nothing is secret.
+
+| Variable | Required | Default | Effect |
+| --- | --- | --- | --- |
+| `OIDC_ISSUER` | yes | | The provider's issuer URL, exactly as its discovery document names it (https). |
+| `OIDC_INTERNAL_BASE` | no | | In-cluster address that replaces the issuer's public origin for discovery and the key set. |
+| `AUDIENCE` | yes | | This server's one audience; the token's `aud` must contain it. |
+| `PUBLIC_URL` | no | the audience | The address clients call: the proof's `htu` is this plus the request path, so a wrong value refuses every request. |
+| `REQUIRED_SCOPE` | yes | | The one scope every request needs. |
+| `ALLOWED_CLIENT_IDS` | yes | | Comma-separated client ids that may call; an empty list is refused at start-up. |
+| `UPSTREAM_URL` | yes | | Where verified requests go (the relay, inside the cluster). |
+| `LISTEN_ADDR` | no | `:8080` | The address to listen on. |
+| `REPLAY_CAPACITY` | no | `10000` | How many proof ids are remembered for two minutes (100 to 10000000). |
+| `ALLOW_INSECURE` | no | off | `1` allows plain `http` for the issuer, the internal base and the public address (local tests only). |
+
+A target the proof cannot name exactly (a `.` or `..` segment, an encoded `?` or `#` in the path) is refused with `400` before any credential is read. Of the relay's answer only `Content-Type`, `Content-Length`, `Content-Encoding`, `Content-Range`, `Accept-Ranges`, `Cache-Control`, `ETag`, `Last-Modified`, `Retry-After` and `Vary` reach the caller. On `SIGTERM` the server stops accepting and waits up to 30 seconds for requests in flight.
+
+## Run and upgrade
+
+Run the image with the variables above (`quay.io/meddleware-org/relay-origin-proxy`, pinned by digest). To upgrade, deploy the new digest: the Pod drains on `SIGTERM`, and `-healthcheck` is the container's health check. A configuration the verifier refuses stops it at start-up with exit status 2 and a log line naming the setting, never its value.
 
 ## Build and test
 

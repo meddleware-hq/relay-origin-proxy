@@ -26,3 +26,16 @@ updates:
     groups:
       github-actions:
         patterns: ['*']
+  # The one Go module is the whole verifier (the identity contract): a fix released there must reach this service as a pull request.
+  # The toolchain line stays pinned and is moved by hand with the builder image (D52).
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "golang"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+    groups:
+      go-modules:
+        patterns: ['*']
