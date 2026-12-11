@@ -71,13 +71,16 @@ func TestInsecureSwitch(t *testing.T) {
 
 // An empty or blank client list is refused at start-up: it would allow every client the provider issued the scope to (audit F5).
 func TestAnEmptyClientListIsRefused(t *testing.T) {
+	// The smallest valid environment apart from the client list, which the loop below varies.
 	env := map[string]string{"OIDC_ISSUER": "https://idp.example/realms/x", "AUDIENCE": "https://relay.example", "REQUIRED_SCOPE": "relay:upload", "UPSTREAM_URL": "http://relay:8080"}
+	// Unset, blank and separators with nothing between them all mean no client.
 	for _, list := range []string{"", " ", ",,", " , "} {
 		env["ALLOWED_CLIENT_IDS"] = list
 		if _, err := Load(func(k string) string { return env[k] }); err == nil {
 			t.Errorf("%q was accepted", list)
 		}
 	}
+	// One named client is enough.
 	env["ALLOWED_CLIENT_IDS"] = "relay-worker"
 	if _, err := Load(func(k string) string { return env[k] }); err != nil {
 		t.Fatalf("a named client was refused: %v", err)
