@@ -384,7 +384,7 @@ Counts (2026-12-10, fresh run): Go **12 tests** pass under `-race` (19 refusal c
 ### pre-mainnet
 - [ ] mainnet relay overlay with its own audience, scope and client list written and applied — FU-0247, FU-0058 (the maintainer's, after the publish)
 - [ ] Cloudflare Access removed and the origin lock re-checked negatively on a schedule — FU-0179 (stage 10), FU-0035
-- [ ] an alert on the origin path and on refusals — FU-0260
+- [x] an alert on the origin path — FU-0260 (the relay-path probe and RelayPathProbeFailing); [ ] a refusal counter and its alert — FU-0281
 - [ ] key-cache age in an outage decided — F6
 - [ ] external review of the forwarding path (informational, ADR-0009) — FU-0018
 
