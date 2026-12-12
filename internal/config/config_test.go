@@ -1,7 +1,10 @@
 // Tests of the configuration rules: what is required, what is refused and what the defaults are.
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // env builds a getenv over a map.
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -44,8 +47,16 @@ func TestLoadRefuses(t *testing.T) {
 	} {
 		m := good()
 		edit(m)
-		if _, err := Load(env(m)); err == nil {
+		_, err := Load(env(m))
+		if err == nil {
 			t.Errorf("%s: accepted", name)
+			continue
+		}
+		// The message names the setting and never repeats what the operator typed (audit F10, CONF lens): no value that differs from the good environment appears in it.
+		for k, v := range m {
+			if good()[k] != v && len(v) > 3 && strings.Contains(err.Error(), v) {
+				t.Errorf("%s: the message repeats the value of %s: %q", name, k, err.Error())
+			}
 		}
 	}
 }

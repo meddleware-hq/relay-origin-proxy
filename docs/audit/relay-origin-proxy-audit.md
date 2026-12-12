@@ -197,14 +197,14 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 **Remediation:** add the cases above, one per property; the probes used here are a start.
 
 ### F10 — The configuration "never echoes a value" claim is not asserted, and examples name real hosts
-**Severity:** Low   **Disposition:** DEFERRED (FU-0270)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-12 (FU-0270: `TestLoadRefuses` now fails when a refusal repeats a value the operator supplied; `.env.example` uses example names)
 **Where:** `internal/config/config_test.go:30-52` (comment: "the message never repeats a value"; the loop checks only `err == nil`); `.env.example`, `deployment.yaml` (real hostnames).
 **Issue:** the code is right: every configuration error names the key (`config.go:52-54,74,88,99`), `main.go` logs `err.Error()` of those and a fixed "provider settings refused", and no `Debug` or `%v` of the configuration exists. The CONF lens asks for an echo test that feeds a URL with userinfo, a token in the path and a key in the query for each key that can carry a credential (`UPSTREAM_URL`, `OIDC_INTERNAL_BASE`, `OIDC_ISSUER`) and asserts none of the parts appears; none exists. `.env.example` names the production issuer, the origin hostname and the cluster-internal service names where the lens asks for reserved names.
 **Impact:** none today; a later edit could echo a value without a test failing. The hostnames are not secret (the origin hostname is public DNS behind the verifier, and the audience is in the public contract) but are real deployment values in a public example.
 **Remediation:** add the echo test and use `example.com` names in `.env.example`; FU-0202 is the fleet pass that adds CONF deltas to finished repositories.
 
 ### F11 — No metric or alert on refusals or provider failures
-**Severity:** Low   **Disposition:** DEFERRED (FU-0260)
+**Severity:** Low   **Disposition:** DEFERRED (FU-0281; the end-to-end outage is watched since FU-0260: apps/relay-path-probe and the RelayPathProbeFailing alert)
 **Where:** `internal/proxy/handler.go:72` (one log line per refusal), no metrics endpoint; FU-0260 (no alert fired for 29 hours of relay `502`s).
 **Issue:** the verifier counts nothing: a rise in `401` (a rotated key, a changed audience), `403` (a lost scope) or `503 keys` is visible only in logs, and FU-0260 records that nothing watches the public relay path. The 2026-12-05 loss of the `relay:upload` scope produced a `502` at the Worker, not here, but the same blind spot applies.
 **Impact:** an outage of the stage 7 path is found by a user. **Remediation:** when FU-0260's probe or drift check is built, add a refusal counter by status and code (no label from a request) behind the metrics listener pattern the other services use, and an alert on the `503` rate.
