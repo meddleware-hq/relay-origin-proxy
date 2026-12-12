@@ -18,7 +18,7 @@
 **Reviewer:** Internal review
 **Severity ceiling:** High — once stage 10 removes the Access service token this is the only lock on the relay origin; a bypass would let anyone use the relay and skip the paywall the Worker enforces.
   Realised ceiling at this pass: **Low**; no way past the token and proof checks was found.
-**Status:** first full-pass baseline (2026-12-10); F1, F2, F3, F5, F7, F8 and F9 RESOLVED 2026-12-11 in 0.0.6 (FU-0270); F6 stays OPEN (FU-0271), one MITIGATED, three DEFERRED to open follow-ups, two ADJUDICATED, four Positive
+**Status:** first full-pass baseline (2026-12-10); F1, F2, F3, F5, F7, F8 and F9 RESOLVED 2026-12-11 in 0.0.6 (FU-0270); F6 RESOLVED 2026-12-12 in 0.0.7 (FU-0271), one MITIGATED, three DEFERRED to open follow-ups, two ADJUDICATED, four Positive
 
 **Go:** `go 1.26.6`, `toolchain go1.26.11` (`go.mod:3-5`); CI uses `go-version-file: go.mod`; the Dockerfile fails the build if the builder's Go differs from the toolchain line (`Dockerfile:22`)
 **Modules:** one third-party require, `github.com/meddleware-org/identity-contract v0.0.6` (the first-party verifier: JWS, claims, DPoP, key cache, discovery, problem details); `go.sum` has its two lines. Everything else is the standard library.
@@ -46,7 +46,7 @@
 | Documentation status | `check-docs.mjs --report relay-origin-proxy` (read-only, 2026-12-10): 27 files, 24 measured, 24 meet the thresholds, header and declaration docs 100 %, 0 TODOs, 0 broken links |
 | Required documents | README, CHANGELOG, CONTRIBUTING, LICENSE (0BSD), CLAUDE.md, AGENTS.md, SECURITY.md present; SECURITY.md lacks Supported versions and Disclosure and is stale on two points (F7) |
 | Standards spoken | RFC 9449 (DPoP), RFC 9068 (JWT access tokens), RFC 7638 (JWK thumbprint), RFC 7515/7517/7519 (via the verifier), RFC 9457 (problem details), RFC 9110/9112 (HTTP forwarding), OpenID Connect Discovery 1.0, the platform identity contract v1 |
-| Deviations | `WWW-Authenticate: DPoP error="invalid_token"` is sent for a request with no credential at all; `403` carries no challenge; no DPoP server nonce (F14); contract section 1's "cache bounded in age" is not what the library does in an outage (F6) |
+| Deviations | `WWW-Authenticate: DPoP error="invalid_token"` is sent for a request with no credential at all; `403` carries no challenge; no DPoP server nonce (F14); contract section 1's "cache bounded in age" now holds in an outage too (F6, resolved 2026-12-12) |
 | Drafts relied on | none (DPoP and JWT access tokens are RFCs; the identity contract is a first-party v1 document) |
 | Data a person can take away | none held; nothing is stored |
 | Personal data | none stored; request bodies stream through; the log line holds a status, a short code and the method |
@@ -80,7 +80,7 @@ What was found is at the edges, none of it a way past the checks:
 `check-docs.mjs --report`; five probe tests in a throwaway copy under the scratchpad (path binding, response headers, request headers, stale keys, and a stand-alone copy of the shutdown structure). **Not run:** `golangci-lint` and `govulncheck`
 (not installed; CI runs both), the image build, `scripts/check-image-notices.sh`, anything against the cluster, the live provider or the Worker.
 
-**Dispositions (18 findings):** RESOLVED 7 (F1, F2, F3, F5, F7, F8, F9; 2026-12-11) · MITIGATED 1 (F4) · DEFERRED 3 (F10, F11, F12) · OPEN 1 (F6) · ADJUDICATED 2 (F13, F14) · Positive 4 (F15 to F18). **Counts by severity:** Low 12 · Info 2 · Positive 4.
+**Dispositions (18 findings):** RESOLVED 8 (F1, F2, F3, F5, F7, F8, F9; 2026-12-11, and F6; 2026-12-12) · MITIGATED 1 (F4) · DEFERRED 3 (F10, F11, F12) · OPEN 0 · ADJUDICATED 2 (F13, F14) · Positive 4 (F15 to F18). **Counts by severity:** Low 12 · Info 2 · Positive 4.
 
 ## Threat model / trust boundaries
 
@@ -99,7 +99,7 @@ What was found is at the edges, none of it a way past the checks:
 
 | Credential | Holder | Confers | Compromise impact | Rotation / revocation |
 | --- | --- | --- | --- | --- |
-| Provider signing key (public half) | fetched into the verifier | verify tokens | not a secret; its private half forges tokens the verifier accepts | the provider rotates; a new `kid` is fetched within 30 s; an old key stays trusted while the provider is down (F6) |
+| Provider signing key (public half) | fetched into the verifier | verify tokens | not a secret; its private half forges tokens the verifier accepts | the provider rotates; a new `kid` is fetched within 30 s; an old key stays trusted while the provider is down, for at most an hour (F6, resolved) |
 | Access token (DPoP-bound) | the Worker, in transit | `relay:upload` for 5 minutes | useless without the proof key | short life; never logged |
 | DPoP proof | the Worker, per request | the request it names | replay once within 120 s only if the token is also known | one-use `jti`, `htm`, `htu`, `ath` |
 | Worker's `private_key_jwt` and proof keys | GitHub secret `UPSTREAM_OIDC_KEY`, custody copy in `relay-worker-key.enc.yaml` | token requests as `relay-worker` | mint tokens and proofs | `KEY_CUSTODY.md`; not held here |
@@ -169,11 +169,11 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 **Remediation:** require a non-empty list, or an explicit `ALLOWED_CLIENT_IDS=*` to mean any, and add the refusal to `TestLoadRefuses`.
 
 ### F6 — The pinned key cache keeps serving keys during a provider outage; the documents say at most an hour
-**Severity:** Low   **Disposition:** OPEN (FU-0271)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-12 (FU-0271; 0.0.7 pins identity-contract v0.0.9)
 **Where:** `identity-contract v0.0.6` `verifier/keyset.go:79-90` (after a failed refresh `s.keys[kid]` at line 89 is still returned), test `TestKeySetKeepsOldKeysWhenTheProviderIsDown`; `SECURITY.md:28` ("A cached key set is trusted for at most an hour"); `CONTRACT.md` section 1 ("the cache is bounded in size and age"); the 2026-11-28 sketch of this audit.
 **Issue:** `DefaultMaxAge` makes a lookup try a refresh after an hour, but when that fails and keys are held the old key is returned. A scratch test with the verifier's own clock option: a key fetched, the provider down, 72 hours later `Key()` returned the key with no error. The library's comment says this is intended ("a provider outage must not log everyone out"). The proxy's `503` appears only for an unknown `kid` (`handler.go:102-104`, `Provider.Failing()`).
 **Impact:** a signing key the provider retired or revoked stays trusted for as long as the provider is unreachable from this Pod (tokens still need five-minute lifetimes, DPoP and the scope); the invariant in `SECURITY.md` is not true as written. The `identity-contract` audit (F4, "never trusted older than an hour") repeats the claim.
-**Remediation:** decide in the contract whether a bound applies in an outage (a hard maximum, then `503`) or the behaviour is documented as intended, then change the library or the three documents; bump this module's pin.
+**Remediation:** decided 2026-12-12 (maintainer, FU-0271): fail closed one hour after the last successful refresh, with an optional longer bound an operator may set. `identity-contract` v0.0.9 changes the Go verifier (and adds `WithMaxAge`; the Rust crate already behaved so), with a test that holds a key served just inside the hour and refused at the hour and 72 hours into an outage; this module pins it. Once the keys are an hour old and the provider is still down, the handler's existing branch answers `503` (`Provider.Failing()`), not an allow. `SECURITY.md` is true as written.
 
 ### F7 — Documentation drift: `SECURITY.md`, comments, tags and the configuration reference
 **Severity:** Low   **Disposition:** RESOLVED 2026-12-11 (relay-origin-proxy 0.0.6, FU-0270)
@@ -260,7 +260,7 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 | I5 | A proof works once | `dpop.go:125`, replay cache | `TestAProofIsUsedOnce` | HOLDS per process (F13) |
 | I6 | The refusal never says which check failed; reasons only in the log | `problem.go`, `handler.go:72` | refusal table body check | HOLDS |
 | I7 | No credential header reaches the relay | `handler.go:44-47` | `TestForwardsAGoodRequestWithoutItsCredentials` | HOLDS |
-| I8 | A provider outage is a `503` for an unknown key, never an allow | `handler.go:102-104` | `TestProbeAndProviderOutage` (empty cache only) | HOLDS (cached keys: F6) |
+| I8 | A provider outage is a `503` for an unknown key, never an allow | `handler.go:102-104` | `TestProbeAndProviderOutage` (empty cache only) | HOLDS (cached keys: bounded at an hour, F6 resolved) |
 | I9 | A relay failure is a fixed `502` with no detail | `handler.go:54-57` | `TestUnreachableRelayIs502` | HOLDS |
 | I10 | The process drains in-flight requests on SIGTERM | `main.go:57-72` | none | GAP (F1) |
 | I11 | Upstream response headers are filtered | none | none | GAP (F3) |

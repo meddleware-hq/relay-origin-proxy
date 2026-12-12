@@ -4,6 +4,10 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.0.7] - 2026-12-12
+
+- `identity-contract` v0.0.9: a cached key set is trusted for at most an hour; when the provider stays down past that, every token is refused (`503` while the provider is failing) instead of serving the old keys (audit F6, FU-0271). No configuration change.
+
 ## [0.0.6] - 2026-12-11
 
 ### Fixed
