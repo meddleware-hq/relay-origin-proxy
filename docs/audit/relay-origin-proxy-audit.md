@@ -80,7 +80,7 @@ What was found is at the edges, none of it a way past the checks:
 `check-docs.mjs --report`; five probe tests in a throwaway copy under the scratchpad (path binding, response headers, request headers, stale keys, and a stand-alone copy of the shutdown structure). **Not run:** `golangci-lint` and `govulncheck`
 (not installed; CI runs both), the image build, `scripts/check-image-notices.sh`, anything against the cluster, the live provider or the Worker.
 
-**Dispositions (18 findings):** RESOLVED 8 (F1, F2, F3, F5, F7, F8, F9; 2026-12-11, and F6; 2026-12-12) · MITIGATED 1 (F4) · DEFERRED 3 (F10, F11, F12) · OPEN 0 · ADJUDICATED 2 (F13, F14) · Positive 4 (F15 to F18). **Counts by severity:** Low 12 · Info 2 · Positive 4.
+**Dispositions (18 findings):** RESOLVED 9 (F1, F2, F3, F5, F7, F8, F9; 2026-12-11, and F6, F12; 2026-12-12) · MITIGATED 1 (F4) · DEFERRED 2 (F10, F11) · OPEN 0 · ADJUDICATED 2 (F13, F14) · Positive 4 (F15 to F18). **Counts by severity:** Low 12 · Info 2 · Positive 4.
 
 ## Threat model / trust boundaries
 
@@ -210,10 +210,10 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 **Impact:** an outage of the stage 7 path is found by a user. **Remediation:** when FU-0260's probe or drift check is built, add a refusal counter by status and code (no label from a request) behind the metrics listener pattern the other services use, and an alert on the `503` rate.
 
 ### F12 — Image admission does not cover the `blockchain` namespace in git
-**Severity:** Low   **Disposition:** DEFERRED (FU-0261)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-12 (FU-0261)
 **Where:** `k8s/base/infrastructure/policy-controller/image-policies.yaml:376-398` (a `ClusterImagePolicy` for this image exists); `post-bootstrap/walrus-storage/overlays/testnet/namespace.yaml` carries the Pod Security labels but not `policy.sigstore.dev/include`.
 **Issue:** the policy that would check the keyless identity (`docker-publish.yml@refs/tags/v*`) is not applied to the namespace the verifier runs in; only the digest pin protects the Pod (FU-0261 lists `blockchain`). The live label was not read.
-**Impact:** a wrong digest in the overlay would not be refused for a missing signature. **Remediation:** per FU-0261: opt `blockchain` in and add its third-party images to `admitted_third_party`.
+**Impact:** a wrong digest in the overlay would not be refused for a missing signature. **Remediation:** done 2026-12-12 (FU-0261): `blockchain` carries `policy.sigstore.dev/include=true` in git (`post-bootstrap/walrus-storage/overlays/testnet/namespace.yaml`) and on the node, its two Walrus images are on `admitted_third_party`, and a server-side admission dry run refuses an unsigned image there and admits this one; the 0.0.7 rollout itself ran with admission on.
 
 ### F13 — The replay cache is per process; the Deployment has one replica on purpose
 **Severity:** Info   **Disposition:** ADJUDICATED
@@ -379,7 +379,7 @@ Counts (2026-12-10, fresh run): Go **12 tests** pass under `-race` (19 refusal c
 - [ ] route, method and path policy; response-header filter — F2, F3
 - [ ] Go modules under automated updates — F8
 - [x] image signed, attested, scanned before signing, deployed by digest — F18
-- [ ] image admission applies to the namespace — F12, FU-0261
+- [x] image admission applies to the namespace — F12, FU-0261 (2026-12-12)
 
 ### pre-mainnet
 - [ ] mainnet relay overlay with its own audience, scope and client list written and applied — FU-0247, FU-0058 (the maintainer's, after the publish)
@@ -390,7 +390,7 @@ Counts (2026-12-10, fresh run): Go **12 tests** pass under `-race` (19 refusal c
 
 ## Cross-project themes
 
-- **Supply chain & release integrity:** one first-party module, `go.sum`, digest-pinned builder, signed and attested image, actions by SHA; no Go-modules updater (F8); admission for this namespace pending (F12).
+- **Supply chain & release integrity:** one first-party module, `go.sum`, digest-pinned builder, signed and attested image, actions by SHA; no Go-modules updater (F8); admission for this namespace in force since 2026-12-12 (F12).
 - **Wire-format coupling & conformance vectors:** the token, proof and problem formats are defined by the identity contract and tested by `identity-contract`'s vectors and conformance suite; this service adds a table of refusals. Worker side: `access-gate-gateway` (its own audit).
 - **On-chain-truth boundary:** no chain data; the token's scope and client are the provider's decision.
 - **Chain-access layering:** not applicable (no chain access). **Deployment readiness:** Section D. **Versioning:** patch-only until mainnet; no deprecation findings raised.
@@ -400,7 +400,7 @@ Counts (2026-12-10, fresh run): Go **12 tests** pass under `-race` (19 refusal c
 - **GO-M1, M2** timeouts and bounds: header read and idle set; body and upstream response deadlines rest on the Ingress (F4, MITIGATED). **GO-M4, M5** token verification and no secret in logs (hold: F15, F16). **GO-M6** no client address is used (holds). **GO-M7** `go vet` and `-race` pass here, lint and `govulncheck` in CI. **GO-M8** graceful shutdown (not met: F1).
 - **AUTH-M1** pinned algorithm, local key set by `kid`, bounded skew (holds; the age of a cached key: F6). **AUTH-M3** five-minute ceiling enforced (holds). **AUTH-M4** fail closed when the provider is down (holds for unknown keys). **AUTH-M8** client credentials stripped (holds). **AUTH-M10** uniform errors, no credential in logs (hold); abuse limits are the Ingress's.
 - **PX-M1** route and path policy (not met: F2). **PX-M2** hop-by-hop removed and forwarding fields rebuilt (hold). **PX-M3** response headers filtered (not met: F3). **PX-M4** no redirect followed with credentials (holds: none attached, none followed). **PX-M5** inbound and upstream bounds (F4). **PX-M6** fixed `502`/`503` (holds). **PX-M7** admission state: replay only, fail-closed when full (holds; F13). **PX-M8** origin lock (NetworkPolicy; negative check FU-0035). **PX-M9** invalid configuration fails start-up (holds); defaults strict except F5.
-- **IMG-M1 to M8** (hold; M6 admission F12). **RFC-M1, M2, M4** (hold; deviations F14). **CONF-M3, M4, M7** validated early, never echoed (holds in code; the test and the example names: F10; the variable list: F7). **DOCS-M3, M6** (not met: F7).
+- **IMG-M1 to M8** (hold; M6 admission F12, resolved). **RFC-M1, M2, M4** (hold; deviations F14). **CONF-M3, M4, M7** validated early, never echoed (holds in code; the test and the example names: F10; the variable list: F7). **DOCS-M3, M6** (not met: F7).
 
 ## Implementation suggestions (SHOULD / MAY)
 
