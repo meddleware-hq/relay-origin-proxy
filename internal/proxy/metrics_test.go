@@ -96,7 +96,7 @@ func TestScrapeFormat(t *testing.T) {
 	m.Refused(401, "audience")
 	got := scrape(t, m)
 	i401a, i401k, i403 := strings.Index(got, `status="401",code="audience"`), strings.Index(got, `status="401",code="key"`), strings.Index(got, `status="403"`)
-	if !(i401a >= 0 && i401a < i401k && i401k < i403) {
+	if i401a < 0 || i401a >= i401k || i401k >= i403 {
 		t.Errorf("series are not sorted:\n%s", got)
 	}
 	for _, name := range []string{"relay_origin_proxy_forwarded_total", "relay_origin_proxy_upstream_errors_total"} {

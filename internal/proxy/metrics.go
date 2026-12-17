@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -90,13 +91,16 @@ func (m *Metrics) Handler() http.Handler {
 			}
 			return keys[i].code < keys[j].code
 		})
+		// The body is built in memory (a builder cannot fail to write), then sent once.
+		var out strings.Builder
+		out.WriteString("# HELP relay_origin_proxy_refused_total Requests refused, by the status answered and the short reason.\n# TYPE relay_origin_proxy_refused_total counter\n")
+		for _, k := range keys {
+			fmt.Fprintf(&out, "relay_origin_proxy_refused_total{status=\"%d\",code=\"%s\"} %d\n", k.status, k.code, counts[k])
+		}
+		fmt.Fprintf(&out, "# HELP relay_origin_proxy_forwarded_total Requests that passed every check and were sent to the relay.\n# TYPE relay_origin_proxy_forwarded_total counter\nrelay_origin_proxy_forwarded_total %d\n", forwarded)
+		fmt.Fprintf(&out, "# HELP relay_origin_proxy_upstream_errors_total Verified requests that could not reach the relay.\n# TYPE relay_origin_proxy_upstream_errors_total counter\nrelay_origin_proxy_upstream_errors_total %d\n", upstream)
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		fmt.Fprint(w, "# HELP relay_origin_proxy_refused_total Requests refused, by the status answered and the short reason.\n# TYPE relay_origin_proxy_refused_total counter\n")
-		for _, k := range keys {
-			fmt.Fprintf(w, "relay_origin_proxy_refused_total{status=\"%d\",code=\"%s\"} %d\n", k.status, k.code, counts[k])
-		}
-		fmt.Fprintf(w, "# HELP relay_origin_proxy_forwarded_total Requests that passed every check and were sent to the relay.\n# TYPE relay_origin_proxy_forwarded_total counter\nrelay_origin_proxy_forwarded_total %d\n", forwarded)
-		fmt.Fprintf(w, "# HELP relay_origin_proxy_upstream_errors_total Verified requests that could not reach the relay.\n# TYPE relay_origin_proxy_upstream_errors_total counter\nrelay_origin_proxy_upstream_errors_total %d\n", upstream)
+		_, _ = w.Write([]byte(out.String()))
 	})
 }
