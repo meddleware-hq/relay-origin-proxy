@@ -45,6 +45,7 @@ func NewMetrics() *Metrics { return &Metrics{refused: map[refusal]uint64{}} }
 
 // Refused counts one refusal; a code outside the closed set is counted as `other`, so the number of series stays bounded whatever arrives.
 func (m *Metrics) Refused(status int, code string) {
+	// Bounded cardinality: a code the verifier library adds later is `other` until it is named in knownCodes on purpose.
 	if !knownCodes[code] {
 		code = "other"
 	}
@@ -74,6 +75,7 @@ func (m *Metrics) Handler() http.Handler {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		// A copy is taken under the lock and written after it is released, so a slow scraper can never hold up the request path that increments the counters.
 		m.mu.Lock()
 		keys := make([]refusal, 0, len(m.refused))
 		for k := range m.refused {
@@ -85,6 +87,7 @@ func (m *Metrics) Handler() http.Handler {
 		}
 		forwarded, upstream := m.forwarded, m.upstreamErrors
 		m.mu.Unlock()
+		// Sorted, so two scrapes of the same state are byte-identical (easy to diff and to test).
 		sort.Slice(keys, func(i, j int) bool {
 			if keys[i].status != keys[j].status {
 				return keys[i].status < keys[j].status

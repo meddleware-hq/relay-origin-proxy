@@ -59,8 +59,10 @@ func main() {
 	// The counters are served on a second port, so the port that faces the ingress carries nothing but the verifier (a scraper is allowed to reach the metrics port only).
 	var metricsSrv *http.Server
 	if cfg.MetricsListen != "" {
+		// Only headers are timed: a scrape has no body, and a slow reader must not hold a connection open.
 		metricsSrv = &http.Server{Addr: cfg.MetricsListen, Handler: handler.Metrics().Handler(), ReadHeaderTimeout: 10 * time.Second}
 		go func() {
+			// A metrics listener that cannot start or stops is logged and nothing more: losing the diagnosis must never stop the verifier that guards the relay.
 			if err := metricsSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				log.Error("metrics listener stopped", "error", err.Error())
 			}
@@ -77,6 +79,7 @@ func main() {
 	// Say which version is running, which is what an operator needs first when something misbehaves.
 	log.Info("listening", "addr", cfg.Listen, "metrics", cfg.MetricsListen, "version", version)
 	err = serve(ctx, srv, ln, 30*time.Second)
+	// The counters need no draining (a scrape is one short read), so the metrics listener is closed at once after the verifier has finished its requests.
 	if metricsSrv != nil {
 		_ = metricsSrv.Close()
 	}
