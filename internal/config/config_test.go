@@ -34,16 +34,18 @@ func TestLoadDefaults(t *testing.T) {
 // Every refusal: a missing or weakened setting fails, and the message never repeats a value.
 func TestLoadRefuses(t *testing.T) {
 	for name, edit := range map[string]func(map[string]string){
-		"no audience":       func(m map[string]string) { delete(m, "AUDIENCE") },
-		"no scope":          func(m map[string]string) { delete(m, "REQUIRED_SCOPE") },
-		"two scopes":        func(m map[string]string) { m["REQUIRED_SCOPE"] = "a b" },
-		"http issuer":       func(m map[string]string) { m["OIDC_ISSUER"] = "http://id.example/realms/x" },
-		"http audience":     func(m map[string]string) { m["AUDIENCE"] = "http://relay.example" },
-		"issuer with query": func(m map[string]string) { m["OIDC_ISSUER"] = "https://id.example/?a=b" },
-		"no upstream":       func(m map[string]string) { delete(m, "UPSTREAM_URL") },
-		"upstream not http": func(m map[string]string) { m["UPSTREAM_URL"] = "file:///etc/passwd" },
-		"bad replay size":   func(m map[string]string) { m["REPLAY_CAPACITY"] = "5" },
-		"bad internal base": func(m map[string]string) { m["OIDC_INTERNAL_BASE"] = "ftp://x" },
+		"no audience":                        func(m map[string]string) { delete(m, "AUDIENCE") },
+		"no scope":                           func(m map[string]string) { delete(m, "REQUIRED_SCOPE") },
+		"two scopes":                         func(m map[string]string) { m["REQUIRED_SCOPE"] = "a b" },
+		"http issuer":                        func(m map[string]string) { m["OIDC_ISSUER"] = "http://id.example/realms/x" },
+		"http audience":                      func(m map[string]string) { m["AUDIENCE"] = "http://relay.example" },
+		"issuer with query":                  func(m map[string]string) { m["OIDC_ISSUER"] = "https://id.example/?a=b" },
+		"no upstream":                        func(m map[string]string) { delete(m, "UPSTREAM_URL") },
+		"upstream not http":                  func(m map[string]string) { m["UPSTREAM_URL"] = "file:///etc/passwd" },
+		"bad replay size":                    func(m map[string]string) { m["REPLAY_CAPACITY"] = "5" },
+		"bad internal base":                  func(m map[string]string) { m["OIDC_INTERNAL_BASE"] = "ftp://x" },
+		"metrics address":                    func(m map[string]string) { m["METRICS_LISTEN"] = "nine-thousand" },
+		"metrics on the verifier's own port": func(m map[string]string) { m["METRICS_LISTEN"] = ":8080" },
 	} {
 		m := good()
 		edit(m)
@@ -57,6 +59,18 @@ func TestLoadRefuses(t *testing.T) {
 			if good()[k] != v && len(v) > 3 && strings.Contains(err.Error(), v) {
 				t.Errorf("%s: the message repeats the value of %s: %q", name, k, err.Error())
 			}
+		}
+	}
+}
+
+// The metrics listener defaults to :9102, is switched off by `off` (any case), and takes a host:port otherwise.
+func TestMetricsListen(t *testing.T) {
+	for in, want := range map[string]string{"": ":9102", "off": "", "OFF": "", "127.0.0.1:9200": "127.0.0.1:9200"} {
+		m := good()
+		m["METRICS_LISTEN"] = in
+		c, err := Load(env(m))
+		if err != nil || c.MetricsListen != want {
+			t.Errorf("%q: %q, %v", in, c.MetricsListen, err)
 		}
 	}
 }

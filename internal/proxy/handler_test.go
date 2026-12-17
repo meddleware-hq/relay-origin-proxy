@@ -105,6 +105,8 @@ type env struct {
 	issuer string
 	// logs is everything the verifier logged.
 	logs *syncBuf
+	// h is the handler under test, for its counters.
+	h *Handler
 }
 
 // recorder is the stand-in relay.
@@ -206,6 +208,7 @@ func newEnv(t *testing.T, mutate func(*config.Config)) *env {
 	e.logs = &syncBuf{}
 	h := New(cfg, keys, prov, nil, slog.New(slog.NewTextHandler(e.logs, nil)))
 	h.now = func() time.Time { return e.now }
+	e.h = h
 	e.ts = httptest.NewServer(h)
 	t.Cleanup(e.ts.Close)
 	return e

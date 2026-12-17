@@ -80,7 +80,7 @@ What was found is at the edges, none of it a way past the checks:
 `check-docs.mjs --report`; five probe tests in a throwaway copy under the scratchpad (path binding, response headers, request headers, stale keys, and a stand-alone copy of the shutdown structure). **Not run:** `golangci-lint` and `govulncheck`
 (not installed; CI runs both), the image build, `scripts/check-image-notices.sh`, anything against the cluster, the live provider or the Worker.
 
-**Dispositions (18 findings):** RESOLVED 9 (F1, F2, F3, F5, F7, F8, F9; 2026-12-11, and F6, F12; 2026-12-12) · MITIGATED 1 (F4) · DEFERRED 2 (F10, F11) · OPEN 0 · ADJUDICATED 2 (F13, F14) · Positive 4 (F15 to F18). **Counts by severity:** Low 12 · Info 2 · Positive 4.
+**Dispositions (18 findings):** RESOLVED 10 (F1, F2, F3, F5, F7, F8, F9; 2026-12-11, F6, F12; 2026-12-12, and F11; 2026-12-14) · MITIGATED 1 (F4) · DEFERRED 1 (F10) · OPEN 0 · ADJUDICATED 2 (F13, F14) · Positive 4 (F15 to F18). **Counts by severity:** Low 12 · Info 2 · Positive 4.
 
 ## Threat model / trust boundaries
 
@@ -204,10 +204,10 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 **Remediation:** add the echo test and use `example.com` names in `.env.example`; FU-0202 is the fleet pass that adds CONF deltas to finished repositories.
 
 ### F11 — No metric or alert on refusals or provider failures
-**Severity:** Low   **Disposition:** DEFERRED (FU-0281; the end-to-end outage is watched since FU-0260: apps/relay-path-probe and the RelayPathProbeFailing alert)
+**Severity:** Low   **Disposition:** RESOLVED 2026-12-14 (FU-0281, in 0.0.8; the end-to-end outage is also watched by apps/relay-path-probe and the RelayPathProbeFailing alert, FU-0260)
 **Where:** `internal/proxy/handler.go:72` (one log line per refusal), no metrics endpoint; FU-0260 (no alert fired for 29 hours of relay `502`s).
 **Issue:** the verifier counts nothing: a rise in `401` (a rotated key, a changed audience), `403` (a lost scope) or `503 keys` is visible only in logs, and FU-0260 records that nothing watches the public relay path. The 2026-12-05 loss of the `relay:upload` scope produced a `502` at the Worker, not here, but the same blind spot applies.
-**Impact:** an outage of the stage 7 path is found by a user. **Remediation:** when FU-0260's probe or drift check is built, add a refusal counter by status and code (no label from a request) behind the metrics listener pattern the other services use, and an alert on the `503` rate.
+**Impact:** an outage of the stage 7 path is found by a user. **Remediation:** done 2026-12-14: a refusal counter by status and code (the code from a closed set, `other` for anything else, so no label comes from a request) on a second listener (`METRICS_LISTEN`, default `:9102`), scraped by annotation, with alerts on a rise in `503 keys`, in refused good credentials (`403`) and in refused tokens (`401` other than a missing credential): the workspace's `RelayOrigin*` rules in `alerts.yaml`, unit-tested. Tests: `internal/proxy/metrics_test.go`.
 
 ### F12 — Image admission does not cover the `blockchain` namespace in git
 **Severity:** Low   **Disposition:** RESOLVED 2026-12-12 (FU-0261)

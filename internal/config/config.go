@@ -5,6 +5,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -14,6 +15,8 @@ import (
 type Config struct {
 	// Listen is the address to listen on.
 	Listen string
+	// MetricsListen is the address of the metrics listener, a second port that serves only the counters; empty means no metrics listener (METRICS_LISTEN=off).
+	MetricsListen string
 	// Upstream is where verified requests are forwarded (the relay, inside the cluster).
 	Upstream *url.URL
 	// Issuer is the identity provider's issuer URL, exactly as its discovery document names it.
@@ -40,6 +43,7 @@ func Load(getenv func(string) string) (Config, error) {
 	insecure := getenv("ALLOW_INSECURE") == "1"
 	c := Config{
 		Listen:        orDefault(getenv("LISTEN_ADDR"), ":8080"),
+		MetricsListen: orDefault(getenv("METRICS_LISTEN"), ":9102"),
 		Issuer:        strings.TrimRight(getenv("OIDC_ISSUER"), "/"),
 		InternalBase:  strings.TrimRight(getenv("OIDC_INTERNAL_BASE"), "/"),
 		Audience:      strings.TrimRight(getenv("AUDIENCE"), "/"),
@@ -82,6 +86,12 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if len(c.Clients) == 0 {
 		return c, errors.New("ALLOWED_CLIENT_IDS is required and names at least one client")
+	}
+	// The metrics listener: `off` switches it off; otherwise it is a host:port, and never the same port as the verifier itself.
+	if strings.EqualFold(c.MetricsListen, "off") {
+		c.MetricsListen = ""
+	} else if _, port, err := net.SplitHostPort(c.MetricsListen); err != nil || port == "" || c.MetricsListen == c.Listen {
+		return c, errors.New("METRICS_LISTEN must be a host:port that differs from LISTEN_ADDR (or off)")
 	}
 	// The replay cache holds two minutes of proofs; the default is far above what one Worker sends.
 	c.ReplayCapacity = 10000

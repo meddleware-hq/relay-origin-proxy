@@ -46,13 +46,25 @@ func main() {
 		log.Error("provider settings refused")
 		os.Exit(2)
 	}
-	// The server: the verifier is the only handler, so every path is checked.
+	// The verifier is the only handler of the public listener, so every path is checked.
+	handler := proxy.New(cfg, keys, provider, nil, log)
+	// The public server: headers must arrive promptly, bodies are bounded elsewhere.
 	srv := &http.Server{
 		Addr:    cfg.Listen,
-		Handler: proxy.New(cfg, keys, provider, nil, log),
+		Handler: handler,
 		// Headers must arrive promptly; the body (a large upload) is not time-limited here, the relay and the edge bound it.
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
+	}
+	// The counters are served on a second port, so the port that faces the ingress carries nothing but the verifier (a scraper is allowed to reach the metrics port only).
+	var metricsSrv *http.Server
+	if cfg.MetricsListen != "" {
+		metricsSrv = &http.Server{Addr: cfg.MetricsListen, Handler: handler.Metrics().Handler(), ReadHeaderTimeout: 10 * time.Second}
+		go func() {
+			if err := metricsSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Error("metrics listener stopped", "error", err.Error())
+			}
+		}()
 	}
 	// Stop cleanly on SIGTERM (a Pod being replaced) and give requests in flight time to finish.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
@@ -63,8 +75,12 @@ func main() {
 		os.Exit(1)
 	}
 	// Say which version is running, which is what an operator needs first when something misbehaves.
-	log.Info("listening", "addr", cfg.Listen, "version", version)
-	if err := serve(ctx, srv, ln, 30*time.Second); err != nil {
+	log.Info("listening", "addr", cfg.Listen, "metrics", cfg.MetricsListen, "version", version)
+	err = serve(ctx, srv, ln, 30*time.Second)
+	if metricsSrv != nil {
+		_ = metricsSrv.Close()
+	}
+	if err != nil {
 		log.Error("server stopped", "error", err.Error())
 		os.Exit(1)
 	}

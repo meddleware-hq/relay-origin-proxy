@@ -4,6 +4,11 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [Unreleased]
 
+## [0.0.8] - 2026-12-17
+
+### Added
+- A refusal counter (FU-0281, audit F11): `relay_origin_proxy_refused_total{status,code}`, `relay_origin_proxy_forwarded_total` and `relay_origin_proxy_upstream_errors_total` in the Prometheus text format on a second listener, `METRICS_LISTEN` (default `:9102`, `off` switches it off; it must differ from `LISTEN_ADDR`). The code label comes from a closed set (anything else is `other`), so no label is taken from a request. Standard library only, as before.
+
 ## [0.0.7] - 2026-12-12
 
 - `identity-contract` v0.0.9: a cached key set is trusted for at most an hour; when the provider stays down past that, every token is refused (`503` while the provider is failing) instead of serving the old keys (audit F6, FU-0271). No configuration change.

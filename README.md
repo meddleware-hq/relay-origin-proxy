@@ -30,10 +30,15 @@ Environment variables only (see `.env.example`); nothing is secret.
 | `ALLOWED_CLIENT_IDS` | yes | | Comma-separated client ids that may call; an empty list is refused at start-up. |
 | `UPSTREAM_URL` | yes | | Where verified requests go (the relay, inside the cluster). |
 | `LISTEN_ADDR` | no | `:8080` | The address to listen on. |
+| `METRICS_LISTEN` | no | `:9102` | A second listener that serves only the counters (any path, Prometheus text format); `off` switches it off. It must differ from `LISTEN_ADDR`. |
 | `REPLAY_CAPACITY` | no | `10000` | How many proof ids are remembered for two minutes (100 to 10000000). |
 | `ALLOW_INSECURE` | no | off | `1` allows plain `http` for the issuer, the internal base and the public address (local tests only). |
 
-A target the proof cannot name exactly (a `.` or `..` segment, an encoded `?` or `#` in the path) is refused with `400` before any credential is read. Of the relay's answer only `Content-Type`, `Content-Length`, `Content-Encoding`, `Content-Range`, `Accept-Ranges`, `Cache-Control`, `ETag`, `Last-Modified`, `Retry-After` and `Vary` reach the caller. On `SIGTERM` the server stops accepting and waits up to 30 seconds for requests in flight.
+A target the proof cannot name exactly (a `.` or `..` segment, an encoded `?` or `#` in the path) is refused with `400` before any credential is read. Of the relay's answer only `Content-Type`, `Content-Length`, `Content-Encoding`, `Content-Range`, `Accept-Ranges`, `Cache-Control`, `ETag`, `Last-Modified`, `Retry-After` and `Vary` reach the caller. ## Metrics
+
+`relay_origin_proxy_refused_total{status,code}` counts refusals by the status answered and the short reason (`credential`, `scheme`, `scope`, `client`, `path`, `keys`, and the identity contract's `signature`, `audience`, `issuer`, `expired`, `claim`, `replay`, `binding`, `key`, `type`, `algorithm`, `malformed`, `discovery`; anything else is `other`). `relay_origin_proxy_forwarded_total` counts requests that passed every check and `relay_origin_proxy_upstream_errors_total` those that then could not reach the relay. No label comes from a request, so hostile traffic cannot add series. The counters start at zero when the process starts.
+
+On `SIGTERM` the server stops accepting and waits up to 30 seconds for requests in flight.
 
 ## Run and upgrade
 

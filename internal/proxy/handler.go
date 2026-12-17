@@ -33,10 +33,13 @@ type Handler struct {
 	now func() time.Time
 	// log records each refusal by code, never by token or proof.
 	log *slog.Logger
+	// metrics counts refusals by status and code, requests forwarded and relay failures (never a value from a request).
+	metrics *Metrics
 }
 
 // New builds the handler. `keys` and `provider` come from NewProvider; `transport` is how the relay is reached (nil means the default).
 func New(cfg config.Config, keys *verifier.KeySet, provider *Provider, transport http.RoundTripper, log *slog.Logger) *Handler {
+	metrics := NewMetrics()
 	// The reverse proxy rewrites the target and removes every credential; it streams bodies (uploads are large) and follows no redirects.
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
@@ -59,10 +62,11 @@ func New(cfg config.Config, keys *verifier.KeySet, provider *Provider, transport
 		// A failure to reach the relay is a 502 with the same uniform body shape and no detail.
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			log.Warn("relay unreachable", "error_kind", "upstream")
+			metrics.UpstreamError()
 			verifier.WriteProblem(w, http.StatusBadGateway, verifier.SchemeDPoP)
 		},
 	}
-	return &Handler{cfg: cfg, keys: keys, provider: provider, replay: verifier.NewMemoryReplayCache(cfg.ReplayCapacity), forward: rp, now: time.Now, log: log}
+	return &Handler{cfg: cfg, keys: keys, provider: provider, replay: verifier.NewMemoryReplayCache(cfg.ReplayCapacity), forward: rp, now: time.Now, log: log, metrics: metrics}
 }
 
 // ServeHTTP answers /healthz itself and forwards everything else that passes the checks.
@@ -76,17 +80,23 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// A target the proof cannot be bound to exactly is refused before any credential is read (the answer names no reason).
 	if !plainTarget(r.URL) {
 		h.log.Info("refused", "status", http.StatusBadRequest, "code", "path", "method", r.Method)
+		h.metrics.Refused(http.StatusBadRequest, "path")
 		verifier.WriteProblem(w, http.StatusBadRequest, verifier.SchemeDPoP)
 		return
 	}
 	if status, code := h.check(r); status != 0 {
 		// The reason is logged by its code; the answer names nothing.
 		h.log.Info("refused", "status", status, "code", code, "method", r.Method)
+		h.metrics.Refused(status, code)
 		verifier.WriteProblem(w, status, verifier.SchemeDPoP)
 		return
 	}
+	h.metrics.Forwarded()
 	h.forward.ServeHTTP(w, r)
 }
+
+// Metrics returns the counters, for the metrics listener.
+func (h *Handler) Metrics() *Metrics { return h.metrics }
 
 // check runs every rule and returns the refusal status (0 for allowed) and the short code to log.
 func (h *Handler) check(r *http.Request) (int, string) {
