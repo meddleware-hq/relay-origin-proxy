@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/meddleware-hq/identity-contract/verifier"
+	"github.com/meddleware-org/identity-contract/verifier"
 )
 
 // discoveryTTL is how long a discovery document is reused before the next key fetch reads it again.

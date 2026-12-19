@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/meddleware-hq/identity-contract/verifier"
+	"github.com/meddleware-org/identity-contract/verifier"
 	"github.com/meddleware-hq/relay-origin-proxy/internal/config"
 )
 

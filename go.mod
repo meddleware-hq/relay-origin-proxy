@@ -4,4 +4,4 @@ go 1.26.6
 
 toolchain go1.26.12
 
-require github.com/meddleware-hq/identity-contract v0.0.9
+require github.com/meddleware-org/identity-contract v0.0.9
