@@ -11,7 +11,7 @@
   Not triggered: SUI, SC and SEAL (no chain, no Move, no Seal); WAL (it forwards opaque upload bodies and implements no Walrus semantics; the relay overlay is audited with
   walrus-storage); CF (no Worker; the Worker that calls it is audited with access-gate-gateway); TS, VUE, A11Y and SITE (no pages, no TypeScript); RUST; DB (no database); OPS and HOST;
   PLATFORM (the Deployment, Ingress and policies are cited from `post-bootstrap/walrus-storage/` and belong to `docs/audit/workspace-platform-audit.md`).
-**Deployment status:** `v0.0.4` released 2026-12-06 (`main` is `84637f3`, the tag); `config/images.yaml` pins `quay.io/meddleware-org/relay-origin-proxy:0.0.4`
+**Deployment status:** `v0.0.4` released 2026-12-06 (`main` is `84637f3`, the tag); `config/images.yaml` pins `quay.io/meddleware/relay-origin-proxy:0.0.4`
   `sha256:1ab19f0c…`, the walrus-storage testnet overlay carries the same digest. One replica in namespace `blockchain`; the relay-origin Ingress goes to it since the stage 7 cut-over
   (live 2026-12-04, `docs/auth/IDP_MIGRATION.md`). Cloudflare Access stays the outer lock until stage 10 (FU-0179). Live cluster state was not read for this pass.
 **Review date:** 2026-12-10
@@ -21,7 +21,7 @@
 **Status:** first full-pass baseline (2026-12-10); F1, F2, F3, F5, F7, F8 and F9 RESOLVED 2026-12-11 in 0.0.6 (FU-0270); F6 RESOLVED 2026-12-12 in 0.0.7 (FU-0271), one MITIGATED, three DEFERRED to open follow-ups, two ADJUDICATED, four Positive
 
 **Go:** `go 1.26.6`, `toolchain go1.26.11` (`go.mod:3-5`); CI uses `go-version-file: go.mod`; the Dockerfile fails the build if the builder's Go differs from the toolchain line (`Dockerfile:22`)
-**Modules:** one third-party require, `github.com/meddleware-org/identity-contract v0.0.6` (the first-party verifier: JWS, claims, DPoP, key cache, discovery, problem details); `go.sum` has its two lines. Everything else is the standard library.
+**Modules:** one third-party require, `github.com/meddleware-hq/identity-contract v0.0.6` (the first-party verifier: JWS, claims, DPoP, key cache, discovery, problem details); `go.sum` has its two lines. Everything else is the standard library.
 **Entry points:** `cmd/server` (listen `:8080` by default; `-healthcheck` probes `/healthz` on the loopback address)
 **Upstreams:** the identity provider's discovery document and key set (in-cluster `http://keycloak.auth.svc.cluster.local:8080` through `OIDC_INTERNAL_BASE`; no credential sent) and the relay
   `http://walrus-storage-relay.blockchain.svc.cluster.local:57391` (no credential sent; locked to this hop by NetworkPolicy)
@@ -33,7 +33,7 @@
 **Token formats:** JWT access token, header `typ` `at+jwt`, RS256 (the live provider's default), ES256 or EdDSA allowed; DPoP proof `dpop+jwt`, ES256 or EdDSA
 **Signing / client credentials:** none held; the verifier fetches the provider's public keys; the Worker's proof key and client key are outside this repository (`UPSTREAM_OIDC_KEY`, `KEY_CUSTODY.md`)
 **Authorization model:** one required scope (`REQUIRED_SCOPE`) and an optional client-id list (`ALLOWED_CLIENT_IDS`); no per-path rule
-**Images:** `quay.io/meddleware-org/relay-origin-proxy` (mirrors: Docker Hub, the private registry, best-effort), tags `0.0.2` to `0.0.4`
+**Images:** `quay.io/meddleware/relay-origin-proxy` (mirrors: Docker Hub, the private registry, best-effort), tags `0.0.2` to `0.0.4`
 **Base images:** build `golang:1.26.11-bookworm@sha256:ea47ee45…` (`Dockerfile:6`); runtime `scratch` plus the builder's CA bundle (`Dockerfile:47,68`)
 **Runtime user / FS:** `65534:65534` (`Dockerfile:73`); read-only root, no writable mount (`post-bootstrap/walrus-storage/base/relay-origin-proxy/deployment.yaml`)
 **Deployed by:** that base plus `overlays/testnet` (digest from `config/images.yaml`, stamped by `bootstrap/images/sync-manifests.sh`)

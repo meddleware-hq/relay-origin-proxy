@@ -6,12 +6,12 @@ This policy covers security issues in:
 
 - The Go binary (`cmd/server`, `internal/*`): authentication or authorization bypass, a credential reaching the relay, request smuggling, header injection, a token or proof accepted that should be refused, or similar
 - The container image build (`Dockerfile`): issues arising from the base image or build configuration
-- The published images at `quay.io/meddleware-org/relay-origin-proxy` and `docker.io/meddleware/relay-origin-proxy`
+- The published images at `quay.io/meddleware/relay-origin-proxy` and `docker.io/meddleware/relay-origin-proxy`
 
 It does not cover:
 
 - The identity provider (Keycloak) or the relay it protects (report those upstream)
-- The verification library [identity-contract](https://github.com/meddleware-org/identity-contract), which has its own policy
+- The verification library [identity-contract](https://github.com/meddleware-hq/identity-contract), which has its own policy
 - Vulnerabilities in the Go standard library (report to the [Go security team](https://go.dev/security))
 - Operator misconfiguration (for example an `ALLOWED_CLIENT_IDS` list that names a client that should not call)
 

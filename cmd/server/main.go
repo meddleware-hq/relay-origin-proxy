@@ -15,8 +15,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/meddleware-org/relay-origin-proxy/internal/config"
-	"github.com/meddleware-org/relay-origin-proxy/internal/proxy"
+	"github.com/meddleware-hq/relay-origin-proxy/internal/config"
+	"github.com/meddleware-hq/relay-origin-proxy/internal/proxy"
 )
 
 // version is set at build time (-ldflags -X main.version=...).

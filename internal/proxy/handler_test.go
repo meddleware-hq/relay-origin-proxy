@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/meddleware-org/relay-origin-proxy/internal/config"
+	"github.com/meddleware-hq/relay-origin-proxy/internal/config"
 )
 
 // The values every test shares.

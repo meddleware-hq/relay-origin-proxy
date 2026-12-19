@@ -49,9 +49,9 @@ FROM scratch
 ARG VERSION=dev
 ARG VENDOR="Meddleware"
 ARG DESCRIPTION="Origin verifier: forwards to the relay only requests that carry a DPoP-bound access token from the platform identity provider."
-ARG SOURCE_URL="https://github.com/meddleware-org/relay-origin-proxy"
-ARG DOCUMENTATION_URL="https://github.com/meddleware-org/relay-origin-proxy#readme"
-ARG IMAGE_URL="https://quay.io/meddleware-org/relay-origin-proxy"
+ARG SOURCE_URL="https://github.com/meddleware-hq/relay-origin-proxy"
+ARG DOCUMENTATION_URL="https://github.com/meddleware-hq/relay-origin-proxy#readme"
+ARG IMAGE_URL="https://quay.io/meddleware/relay-origin-proxy"
 
 LABEL org.opencontainers.image.title="relay-origin-proxy" \
       org.opencontainers.image.description="${DESCRIPTION}" \

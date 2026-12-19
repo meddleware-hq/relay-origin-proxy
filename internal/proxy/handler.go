@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/meddleware-org/identity-contract/verifier"
-	"github.com/meddleware-org/relay-origin-proxy/internal/config"
+	"github.com/meddleware-hq/identity-contract/verifier"
+	"github.com/meddleware-hq/relay-origin-proxy/internal/config"
 )
 
 // Handler verifies and forwards. It is safe for concurrent use.

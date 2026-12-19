@@ -1,6 +1,6 @@
 # relay-origin-proxy: agent context
 
-**Purpose.** Verifying reverse proxy in front of the Walrus relay: DPoP-bound access token (RFC 9068 + RFC 9449) or nothing. Go, stdlib + `github.com/meddleware-org/identity-contract/verifier`. 0BSD.
+**Purpose.** Verifying reverse proxy in front of the Walrus relay: DPoP-bound access token (RFC 9068 + RFC 9449) or nothing. Go, stdlib + `github.com/meddleware-hq/identity-contract/verifier`. 0BSD.
 
 **Layout.** `cmd/server/main.go` (wiring, `-healthcheck`), `internal/config` (environment, refuses weak combinations), `internal/proxy/handler.go` (the checks and the forwarding), `internal/proxy/provider.go` (discovery and key set through a transport that moves the issuer's public origin to `OIDC_INTERNAL_BASE`).
 

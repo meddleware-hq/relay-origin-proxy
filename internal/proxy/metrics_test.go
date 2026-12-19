@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/meddleware-org/relay-origin-proxy/internal/config"
+	"github.com/meddleware-hq/relay-origin-proxy/internal/config"
 )
 
 // scrape returns the counters as a scraper would read them.

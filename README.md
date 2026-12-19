@@ -42,7 +42,7 @@ On `SIGTERM` the server stops accepting and waits up to 30 seconds for requests 
 
 ## Run and upgrade
 
-Run the image with the variables above (`quay.io/meddleware-org/relay-origin-proxy`, pinned by digest). To upgrade, deploy the new digest: the Pod drains on `SIGTERM`, and `-healthcheck` is the container's health check. A configuration the verifier refuses stops it at start-up with exit status 2 and a log line naming the setting, never its value.
+Run the image with the variables above (`quay.io/meddleware/relay-origin-proxy`, pinned by digest). To upgrade, deploy the new digest: the Pod drains on `SIGTERM`, and `-healthcheck` is the container's health check. A configuration the verifier refuses stops it at start-up with exit status 2 and a log line naming the setting, never its value.
 
 ## Build and test
 
