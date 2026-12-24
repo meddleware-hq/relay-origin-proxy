@@ -6,6 +6,7 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ### Changed
 
+- CI: the green-CI read is pinned to the web-foundation commit that refuses a tag on a commit that is not on main, even when the CI fallback would pass (workspace FU-0361).
 - CI: a release reads the green CI result instead of running CI again; the private-registry mirror job is removed (the private registry is filled on the node).
 
 ## [0.0.9] - 2026-12-19
