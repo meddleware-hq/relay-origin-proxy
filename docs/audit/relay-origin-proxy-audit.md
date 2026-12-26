@@ -262,11 +262,11 @@ Critical / High / Medium / Low / Info / Positive (unchanged across the corpus).
 | I7 | No credential header reaches the relay | `handler.go:44-47` | `TestForwardsAGoodRequestWithoutItsCredentials` | HOLDS |
 | I8 | A provider outage is a `503` for an unknown key, never an allow | `handler.go:102-104` | `TestProbeAndProviderOutage` (empty cache only) | HOLDS (cached keys: bounded at an hour, F6 resolved) |
 | I9 | A relay failure is a fixed `502` with no detail | `handler.go:54-57` | `TestUnreachableRelayIs502` | HOLDS |
-| I10 | The process drains in-flight requests on SIGTERM | `main.go:57-72` | none | GAP (F1) |
-| I11 | Upstream response headers are filtered | none | none | GAP (F3) |
-| I12 | The path is normalised and the proof compared with the exact path | none | none | GAP (F2) |
-| I13 | Configuration that would weaken the check stops start-up | `config.go` | `TestLoadRefuses`, `TestInsecureSwitch` | HOLDS (client list default: F5) |
-| I14 | No secret, token or address is logged | `handler.go:72`, `main.go` | inspection only | HOLDS (code-only; test: F9) |
+| I10 | The process drains in-flight requests on SIGTERM | `cmd/server/main.go` (`serve`) | `TestServeDrainsRequestsInFlight` | HOLDS (F1 resolved) |
+| I11 | Upstream response headers are filtered | `internal/proxy/handler.go` | `TestOnlyAllowedResponseHeadersCrossTheVerifier` | HOLDS (F3 resolved) |
+| I12 | The path is normalised and the proof compared with the exact path | `internal/proxy/handler.go` | `TestAnAmbiguousTargetIsRefused`, `TestTheProofIsBoundToTheRequestPath` | HOLDS (F2 resolved) |
+| I13 | Configuration that would weaken the check stops start-up | `config.go` | `TestLoadRefuses`, `TestInsecureSwitch`, `TestAnEmptyClientListIsRefused` | HOLDS (F5 resolved) |
+| I14 | No secret, token or address is logged | `handler.go:72`, `main.go` | `TestNoCredentialIsLogged` | HOLDS (F9 resolved) |
 
 ## Section B — Supply-chain, publish-authority & capability matrix
 
@@ -370,22 +370,22 @@ Counts (2026-12-10, fresh run): Go **12 tests** pass under `-race` (19 refusal c
 - [x] builds, vet, tests green — `go vet` clean, `go test -race` 12 pass
 - [x] no secrets in source or image — none exists; `.dockerignore` excludes `.env*`
 - [ ] server timeouts, limits and graceful shutdown as the Go lens requires — F1, F4
-- [ ] `golangci-lint` and `govulncheck` green — run by CI, not here
+- [x] `golangci-lint` and `govulncheck` green — both jobs of `go-ci.yml`, green on `main`
 
 ### pre-testnet
-- [x] SECURITY.md present — present, with F6 and F7
-- [ ] `SECURITY.md` true to the code and complete — F6, F7
+- [x] SECURITY.md present
+- [x] `SECURITY.md` true to the code and complete — F6, F7 (the key cache's one hour; reporting and disclosure sections)
 - [x] every protected route's check stated and tested; tokens fully verified — I1 to I9
-- [ ] route, method and path policy; response-header filter — F2, F3
-- [ ] Go modules under automated updates — F8
+- [x] route, method and path policy; response-header filter — F2, F3 (`TestAnAmbiguousTargetIsRefused`, `TestTheProofIsBoundToTheRequestPath`, `TestOnlyAllowedResponseHeadersCrossTheVerifier`)
+- [x] Go modules under automated updates — F8 (the `gomod` entry in `dependabot.yml`)
 - [x] image signed, attested, scanned before signing, deployed by digest — F18
 - [x] image admission applies to the namespace — F12, FU-0261 (2026-12-12)
 
 ### pre-mainnet
 - [ ] mainnet relay overlay with its own audience, scope and client list written and applied — FU-0247, FU-0058 (the maintainer's, after the publish)
 - [ ] Cloudflare Access removed and the origin lock re-checked negatively on a schedule — FU-0179 (stage 10), FU-0035
-- [x] an alert on the origin path — FU-0260 (the relay-path probe and RelayPathProbeFailing); [ ] a refusal counter and its alert — FU-0281
-- [ ] key-cache age in an outage decided — F6
+- [x] an alert on the origin path — FU-0260 (the relay-path probe and RelayPathProbeFailing); [x] a refusal counter and its alert — FU-0281 (`relay_origin_proxy_refused_total`, 0.0.8)
+- [x] key-cache age in an outage decided — F6 (at most an hour, then `503`: `SECURITY.md` invariant 5)
 - [ ] external review of the forwarding path (informational, ADR-0009) — FU-0018
 
 ## Cross-project themes
@@ -433,3 +433,7 @@ Counts (2026-12-10, fresh run): Go **12 tests** pass under `-race` (19 refusal c
 ## Re-verification 2026-12-11 (0.0.6)
 
 Fixed in one patch, each with its test: F1 `serve` drains requests in flight and `main` returns only after it (`TestServeDrainsRequestsInFlight`); F2 a dot segment in any spelling or an encoded `?` or `#` in the path is refused with 400 before any credential is read, and the proof is compared with the escaped path (`TestAnAmbiguousTargetIsRefused`, `TestTheProofIsBoundToTheRequestPath`; the identity contract's verifier treats percent-encoding equivalents as one address, so a proof for the decoded spelling of an escaped path is accepted by design); F3 the relay's answer is filtered to an allow-list (`TestOnlyAllowedResponseHeadersCrossTheVerifier`, `TestARedirectFromTheRelayIsNotForwardedWithItsLocation`); F5 an empty `ALLOWED_CLIENT_IDS` is refused at start-up (`TestAnEmptyClientListIsRefused`); F7 `SECURITY.md`, the Dockerfile and licence-script comments, the deployment tag, `.env.example` and the README's configuration table and run notes are corrected; F8 Dependabot watches Go modules; F9 tests for shutdown, paths, response headers, a redirect, a blank client list and a log-capture test (no token or proof in any log line). `go test -race ./...` passes (coverage: cmd/server 43.8 %, config 94.6 %, proxy 83.2 %) and govulncheck reports nothing.
+
+## Record check 2026-12-26 (no new pass)
+
+The tables brought in line with findings resolved earlier, each checked in the code and in CI: F1 to F3, F5 to F9, F11: the readiness gates that waited on them are ticked, invariants I10 to I12 read HOLDS and I13 and I14 name their tests; the gate on server limits stays open with F4 (mitigated).
